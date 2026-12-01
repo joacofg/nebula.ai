@@ -5,6 +5,8 @@
 # the demo tenant, starts the console in production mode and opens the browser. Ctrl-C stops it all.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# Docker Desktop installs its CLI here; some terminals start without it on PATH.
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin"
 
 LOGS=.nebula/demo
 mkdir -p "$LOGS"
@@ -63,13 +65,26 @@ stop_all() {
 step "Chequeos"
 [ -x .venv/bin/uvicorn ] || fail "Falta el entorno de Python: corré 'make setup'."
 [ -d console/node_modules ] || fail "Faltan las dependencias de la consola: corré 'make console-install'."
-curl -sf -o /dev/null "$OLLAMA/api/tags" || fail "Ollama no responde: abrí la app de Ollama (o 'ollama serve')."
+if ! curl -sf -o /dev/null "$OLLAMA/api/tags"; then
+  echo "  abriendo Ollama…"
+  open -a Ollama 2>/dev/null
+  wait_for "$OLLAMA/api/tags" 60 || fail "Ollama no responde: abrí la app de Ollama (o 'ollama serve')."
+fi
 tags=$(curl -s "$OLLAMA/api/tags")
 for model in qwen2.5:7b nomic-embed-text; do
   grep -q "\"$model" <<<"$tags" || fail "Ollama no tiene $model: corré 'ollama pull $model'."
 done
 ok "Ollama con qwen2.5:7b y nomic-embed-text"
-docker info >/dev/null 2>&1 || fail "Docker no está corriendo: abrí Docker Desktop."
+command -v docker >/dev/null || fail "No encuentro el comando docker en el PATH."
+if ! docker info >/dev/null 2>&1; then
+  echo "  abriendo Docker Desktop (puede tardar un minuto)…"
+  open -a Docker 2>/dev/null
+  for _ in $(seq 1 90); do
+    docker info >/dev/null 2>&1 && break
+    sleep 2
+  done
+fi
+docker_err=$(docker info 2>&1 >/dev/null) || fail "Docker no responde: ${docker_err:-sin detalle}"
 ok "Docker"
 premium_key=$(grep -E '^NEBULA_PREMIUM_API_KEY=' .env 2>/dev/null | cut -d= -f2-)
 [ -n "$premium_key" ] || fail "Falta NEBULA_PREMIUM_API_KEY en .env."
