@@ -5,6 +5,8 @@
 # the demo tenant, starts the console in production mode and opens the browser. Ctrl-C stops it all.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+# Docker Desktop installs its CLI here; some terminals start without it on PATH.
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:/Applications/Docker.app/Contents/Resources/bin"
 
 LOGS=.nebula/demo
 mkdir -p "$LOGS"
@@ -69,7 +71,8 @@ for model in qwen2.5:7b nomic-embed-text; do
   grep -q "\"$model" <<<"$tags" || fail "Ollama no tiene $model: corré 'ollama pull $model'."
 done
 ok "Ollama con qwen2.5:7b y nomic-embed-text"
-docker info >/dev/null 2>&1 || fail "Docker no está corriendo: abrí Docker Desktop."
+command -v docker >/dev/null || fail "No encuentro el comando docker en el PATH."
+docker_err=$(docker info 2>&1 >/dev/null) || fail "Docker no responde: ${docker_err:-sin detalle}"
 ok "Docker"
 premium_key=$(grep -E '^NEBULA_PREMIUM_API_KEY=' .env 2>/dev/null | cut -d= -f2-)
 [ -n "$premium_key" ] || fail "Falta NEBULA_PREMIUM_API_KEY en .env."
